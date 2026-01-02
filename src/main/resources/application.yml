@@ -1,0 +1,35 @@
+server:
+  port: 8080  # 项目端口
+
+spring:
+  security:
+    user:
+      name: none  # 禁用默认 user
+      password: none
+  devtools:
+    restart:
+      enabled: false
+  datasource:
+    url: jdbc:mysql://223.109.200.80:3306/hexinyi?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: hexinyi
+    password: 20041104hxy
+    driver-class-name: com.mysql.cj.jdbc.Driver  # MySQL驱动
+
+  # 文件上传配置（后面附件用）
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 50MB
+
+# MyBatis 基础配置（XML Mapper路径）
+mybatis:
+  type-aliases-package: com.lawlink.pro.entity
+  # 保留，简写实体
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # SQL日志ut.StdOutImpl
+# 打印SQL日志
+logging:
+  level:
+    com.lawlink.pro.mapper: debug
+    org.apache.ibatis: DEBUG

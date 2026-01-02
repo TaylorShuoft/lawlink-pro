@@ -1,0 +1,56 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### 上传文件目录 ###
+uploads/
+!uploads/.gitkeep
+
+### 日志文件 ###
+*.log
+logs/
+
+### 环境变量文件 ###
+.env
+.env.local
+.env.*.local
+
+### 数据库文件 ###
+*.db
+*.sqlite
+*.sqlite3
+
+### 前端构建产物 ###
+lawlink-pro-frontend/dist/
+lawlink-pro-frontend/node_modules/
+lawlink-pro-frontend/.vite/
