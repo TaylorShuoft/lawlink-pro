@@ -120,20 +120,22 @@
               <el-tag type="info">{{ recentActivities.length }}</el-tag>
             </div>
           </template>
-          <el-timeline>
-            <el-timeline-item
-              v-for="activity in recentActivities"
-              :key="activity.id"
-              :timestamp="formatDate(activity.time)"
-            >
-              <el-card size="small" shadow="never">
-                <template #header>
-                  <span class="activity-type">{{ activity.type }}</span>
-                </template>
-                {{ activity.description }}
-              </el-card>
-            </el-timeline-item>
-          </el-timeline>
+          <div class="activity-timeline-wrap">
+            <el-timeline>
+              <el-timeline-item
+                v-for="activity in recentActivities"
+                :key="activity.id"
+                :timestamp="formatDate(activity.time)"
+              >
+                <el-card size="small" shadow="never">
+                  <template #header>
+                    <span class="activity-type">{{ activity.type }}</span>
+                  </template>
+                  {{ activity.description }}
+                </el-card>
+              </el-timeline-item>
+            </el-timeline>
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -432,100 +434,189 @@ const fetchStats = async () => {
   }
 }
 
+// 从后端项中取键（兼容小写键名，如 lawyername / casecount）
+const getKey = (item, ...keys) => {
+  for (const k of keys) {
+    if (k == null) continue
+    let v = item[k]
+    if (v !== undefined && v !== null) return v
+    if (typeof k === 'string') {
+      v = item[k.toLowerCase()]
+      if (v !== undefined && v !== null) return v
+    }
+  }
+  return null
+}
+
 // 获取图表数据
 const fetchChartsData = async () => {
   try {
     const response = await api.get('/api/dashboard/charts')
     const data = response.data
-    console.log('获取到图表数据:', data)
+    const colors = {
+      case: ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399'],
+      consultation: ['#67C23A', '#E6A23C', '#F56C6C']
+    }
 
-    // 案件状态图表
+    // 案件状态分布：整对象替换以触发图表重绘
     if (data.caseStatus && Array.isArray(data.caseStatus) && data.caseStatus.length > 0) {
-      caseStatusChartData.value.labels = data.caseStatus.map(item => {
-        // 处理状态值，转换为中文
-        const statusMap = {
-          'PENDING': '待处理',
-          'PROCESSING': '处理中',
-          'CLOSED': '已结案',
-          'ARCHIVED': '已归档'
-        }
-        return statusMap[item.status] || item.status || '未知'
+      const statusMap = { PENDING: '待处理', PROCESSING: '处理中', CLOSED: '已结案', ARCHIVED: '已归档' }
+      const labels = data.caseStatus.map(item => statusMap[getKey(item, 'status')] || getKey(item, 'status') || '未知')
+      const values = data.caseStatus.map(item => {
+        const c = getKey(item, 'count')
+        return typeof c === 'number' ? c : parseInt(c, 10) || 0
       })
-      caseStatusChartData.value.datasets[0].data = data.caseStatus.map(item => {
-        // 确保count是数字
-        const count = item.count
-        return typeof count === 'number' ? count : parseInt(count) || 0
-      })
+      caseStatusChartData.value = {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors.case.slice(0, values.length),
+          borderWidth: 2,
+          borderColor: '#fff',
+          hoverBorderWidth: 3
+        }]
+      }
     } else {
-      // 数据库无数据时显示提示
-      caseStatusChartData.value.labels = ['暂无数据']
-      caseStatusChartData.value.datasets[0].data = [0]
+      caseStatusChartData.value = {
+        labels: ['暂无数据'],
+        datasets: [{ data: [1], backgroundColor: ['#E4E7ED'], borderWidth: 2, borderColor: '#fff' }]
+      }
     }
 
-    // 咨询状态图表
+    // 咨询状态分布
     if (data.consultationStatus && Array.isArray(data.consultationStatus) && data.consultationStatus.length > 0) {
-      consultationStatusChartData.value.labels = data.consultationStatus.map(item => {
-        // 处理状态值，转换为中文
-        const statusMap = {
-          'ONLINE': '在线',
-          'ENDED': '已结束'
-        }
-        return statusMap[item.status] || item.status || '未知'
+      const statusMap = { ONLINE: '在线', ENDED: '已结束' }
+      const labels = data.consultationStatus.map(item => statusMap[getKey(item, 'status')] || getKey(item, 'status') || '未知')
+      const values = data.consultationStatus.map(item => {
+        const c = getKey(item, 'count')
+        return typeof c === 'number' ? c : parseInt(c, 10) || 0
       })
-      consultationStatusChartData.value.datasets[0].data = data.consultationStatus.map(item => {
-        const count = item.count
-        return typeof count === 'number' ? count : parseInt(count) || 0
-      })
+      consultationStatusChartData.value = {
+        labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors.consultation.slice(0, values.length),
+          borderWidth: 2,
+          borderColor: '#fff'
+        }]
+      }
     } else {
-      consultationStatusChartData.value.labels = ['暂无数据']
-      consultationStatusChartData.value.datasets[0].data = [0]
+      consultationStatusChartData.value = {
+        labels: ['暂无数据'],
+        datasets: [{ data: [1], backgroundColor: ['#E4E7ED'], borderWidth: 2, borderColor: '#fff' }]
+      }
     }
 
-    // 每月案件图表
+    // 每月案件统计
     if (data.monthlyCases && Array.isArray(data.monthlyCases) && data.monthlyCases.length > 0) {
-      monthlyCasesChartData.value.labels = data.monthlyCases.map(item => item.month || '')
-      monthlyCasesChartData.value.datasets[0].data = data.monthlyCases.map(item => {
-        const count = item.count
-        return typeof count === 'number' ? count : parseInt(count) || 0
+      const labels = data.monthlyCases.map(item => getKey(item, 'month') || '')
+      const values = data.monthlyCases.map(item => {
+        const c = getKey(item, 'count')
+        return typeof c === 'number' ? c : parseInt(c, 10) || 0
       })
+      monthlyCasesChartData.value = {
+        labels,
+        datasets: [{
+          label: '案件数量',
+          data: values,
+          borderColor: '#409EFF',
+          backgroundColor: 'rgba(64, 158, 255, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#409EFF',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: 6,
+          pointHoverRadius: 8
+        }]
+      }
     } else {
-      // 生成最近6个月的默认数据
+      const now = new Date()
       const months = []
       const counts = []
-      const now = new Date()
-      for (let i = 5; i >= 0; i--) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-        months.push(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`)
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
         counts.push(0)
       }
-      monthlyCasesChartData.value.labels = months
-      monthlyCasesChartData.value.datasets[0].data = counts
+      monthlyCasesChartData.value = {
+        labels: months,
+        datasets: [{
+          label: '案件数量',
+          data: counts,
+          borderColor: '#409EFF',
+          backgroundColor: 'rgba(64, 158, 255, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4,
+          pointBackgroundColor: '#409EFF',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2,
+          pointRadius: 6,
+          pointHoverRadius: 8
+        }]
+      }
     }
 
-    // 律师案件图表
+    // 律师案件分布
     if (data.lawyerCases && Array.isArray(data.lawyerCases) && data.lawyerCases.length > 0) {
-      lawyerCasesChartData.value.labels = data.lawyerCases.map(item => item.lawyerName || '未知律师')
-      lawyerCasesChartData.value.datasets[0].data = data.lawyerCases.map(item => {
-        const count = item.caseCount
-        return typeof count === 'number' ? count : parseInt(count) || 0
+      const labels = data.lawyerCases.map(item => getKey(item, 'lawyerName') || '未知律师')
+      const values = data.lawyerCases.map(item => {
+        const c = getKey(item, 'caseCount')
+        return typeof c === 'number' ? c : parseInt(c, 10) || 0
       })
+      lawyerCasesChartData.value = {
+        labels,
+        datasets: [{
+          label: '案件数量',
+          data: values,
+          backgroundColor: '#67C23A',
+          borderColor: '#52B545',
+          borderWidth: 1,
+          borderRadius: 4,
+          borderSkipped: false
+        }]
+      }
     } else {
-      lawyerCasesChartData.value.labels = ['暂无数据']
-      lawyerCasesChartData.value.datasets[0].data = [0]
+      lawyerCasesChartData.value = {
+        labels: ['暂无数据'],
+        datasets: [{
+          label: '案件数量',
+          data: [0],
+          backgroundColor: '#E4E7ED',
+          borderColor: '#D3D7DE',
+          borderWidth: 1,
+          borderRadius: 4,
+          borderSkipped: false
+        }]
+      }
     }
   } catch (error) {
     console.error('获取图表数据失败:', error)
-    console.error('错误详情:', error.response?.data || error.message)
-    ElMessage.error('获取图表数据失败: ' + (error.response?.data?.message || error.message))
-    // 设置空数据
-    caseStatusChartData.value.labels = ['暂无数据']
-    caseStatusChartData.value.datasets[0].data = [0]
-    consultationStatusChartData.value.labels = ['暂无数据']
-    consultationStatusChartData.value.datasets[0].data = [0]
-    monthlyCasesChartData.value.labels = []
-    monthlyCasesChartData.value.datasets[0].data = []
-    lawyerCasesChartData.value.labels = ['暂无数据']
-    lawyerCasesChartData.value.datasets[0].data = [0]
+    ElMessage.error('获取图表数据失败，请确认已登录且后端已启动')
+    caseStatusChartData.value = {
+      labels: ['暂无数据'],
+      datasets: [{ data: [1], backgroundColor: ['#E4E7ED'], borderWidth: 2, borderColor: '#fff' }]
+    }
+    consultationStatusChartData.value = {
+      labels: ['暂无数据'],
+      datasets: [{ data: [1], backgroundColor: ['#E4E7ED'], borderWidth: 2, borderColor: '#fff' }]
+    }
+    const now = new Date()
+    const months = []
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+    }
+    monthlyCasesChartData.value = {
+      labels: months,
+      datasets: [{ label: '案件数量', data: months.map(() => 0), borderColor: '#409EFF', backgroundColor: 'rgba(64, 158, 255, 0.1)', borderWidth: 3, fill: true, tension: 0.4, pointRadius: 6 }]
+    }
+    lawyerCasesChartData.value = {
+      labels: ['暂无数据'],
+      datasets: [{ label: '案件数量', data: [0], backgroundColor: '#E4E7ED', borderColor: '#D3D7DE', borderWidth: 1, borderRadius: 4, borderSkipped: false }]
+    }
   }
 }
 
@@ -674,6 +765,24 @@ onUnmounted(() => {
 
 .activity-card {
   border-radius: 12px;
+}
+
+/* 最近活动：最多显示 4 条高度，超出显示滚动条 */
+.activity-timeline-wrap {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+.activity-timeline-wrap::-webkit-scrollbar {
+  width: 6px;
+}
+.activity-timeline-wrap::-webkit-scrollbar-thumb {
+  background: #c0c4cc;
+  border-radius: 3px;
+}
+.activity-timeline-wrap::-webkit-scrollbar-track {
+  background: #f5f7fa;
+  border-radius: 3px;
 }
 
 .activity-type {

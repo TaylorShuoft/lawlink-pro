@@ -82,7 +82,6 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authz -> authz
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
-                        .requestMatchers("/api/consultation/start").permitAll()  // 允许发起咨询
                         .requestMatchers("/api/user/lawyers").permitAll()  // 允许获取律师列表
                         .requestMatchers("/api/user/avatar/**").permitAll()  // 允许获取头像（公开访问）
                         .requestMatchers("/ws/**").permitAll()  // WebSocket
@@ -124,8 +123,7 @@ public class SecurityConfig {
                 String requestURI = request.getRequestURI();
 
                 // 对于permitAll的端点，不进行JWT验证
-                if (requestURI.startsWith("/api/consultation/start") ||
-                    requestURI.startsWith("/api/auth/") ||
+                if (requestURI.startsWith("/api/auth/") ||
                     requestURI.startsWith("/api/user/lawyers") ||
                     requestURI.startsWith("/api/user/avatar/") ||
                     requestURI.startsWith("/ws/")) {

@@ -115,8 +115,9 @@ const register = async () => {
     ElMessage.success('注册成功，请登录')
     router.push('/login')
   } catch (err) {
-    const errorMsg = err.response?.data || '注册失败'
-    ElMessage.error(typeof errorMsg === 'string' ? errorMsg : '注册失败，请重试')
+    const data = err.response?.data
+    const message = (data && typeof data === 'object' && data.message) ? data.message : (typeof data === 'string' ? data : '注册失败，请重试')
+    ElMessage.error(message)
   } finally {
     loading.value = false
   }

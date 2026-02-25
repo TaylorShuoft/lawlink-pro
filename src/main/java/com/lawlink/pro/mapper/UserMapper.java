@@ -30,7 +30,11 @@ public interface UserMapper {
 
     @Insert("INSERT INTO `user` (username, password, real_name, phone, email, role, avatar, status, created_at, updated_at) " +
             "VALUES (#{username}, #{password}, #{realName}, #{phone}, #{email}, #{role}, #{avatar}, #{status}, NOW(), NOW())")
+    @org.apache.ibatis.annotations.Options(useGeneratedKeys = true, keyProperty = "id")
     int insertUser(User user);
+
+    @Select("SELECT * FROM `user` WHERE phone = #{phone} LIMIT 1")
+    User selectByPhone(String phone);
 
     @Update("UPDATE `user` SET username = #{username}, password = #{password}, real_name = #{realName}, " +
             "phone = #{phone}, email = #{email}, role = #{role}, avatar = #{avatar}, status = #{status}, updated_at = NOW() " +

@@ -17,3 +17,4 @@ CREATE TABLE IF NOT EXISTS file_attachment (
     INDEX idx_upload_time (upload_time)
 ) COMMENT '文件附件表';
 
+

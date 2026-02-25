@@ -124,12 +124,7 @@ public class ChatController {
      */
     private void broadcastUnreadCountUpdate(Long consultationId) {
         try {
-            // 获取咨询会话信息
-            Consultation consultation = consultationMapper.selectAll().stream()
-                    .filter(c -> c.getId().equals(consultationId))
-                    .findFirst()
-                    .orElse(null);
-
+            Consultation consultation = consultationMapper.selectById(consultationId);
             if (consultation != null) {
                 // 广播给律师
                 if (consultation.getLawyerId() != null) {
@@ -158,12 +153,7 @@ public class ChatController {
      */
     private void notifyConsultationStatusUpdate(Long consultationId, String status) {
         try {
-            // 获取咨询会话信息
-            Consultation consultation = consultationMapper.selectAll().stream()
-                    .filter(c -> c.getId().equals(consultationId))
-                    .findFirst()
-                    .orElse(null);
-
+            Consultation consultation = consultationMapper.selectById(consultationId);
             if (consultation != null) {
                 // 创建状态更新事件
                 Map<String, Object> statusEvent = Map.of(

@@ -2,13 +2,19 @@ package com.lawlink.pro.controller;
 
 import com.lawlink.pro.entity.CaseProgress;
 import com.lawlink.pro.entity.Cases;
+import com.lawlink.pro.entity.Client;
+import com.lawlink.pro.entity.User;
 import com.lawlink.pro.mapper.CaseProgressMapper;
 import com.lawlink.pro.mapper.CasesMapper;
+import com.lawlink.pro.mapper.ClientMapper;
+import com.lawlink.pro.mapper.UserMapper;
 import com.lawlink.pro.config.SecurityConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -23,6 +29,12 @@ public class CasesController {
 
     @Autowired
     private CaseProgressMapper progressMapper;
+
+    @Autowired
+    private ClientMapper clientMapper;
+
+    @Autowired
+    private UserMapper userMapper;
 
     @GetMapping("/list")
     public List<Cases> list() {
@@ -57,6 +69,32 @@ public class CasesController {
 
     @PostMapping
     public String add(@RequestBody Cases cases) {
+        Long currentUserId = SecurityConfig.getCurrentUserId();
+        String role = SecurityConfig.getCurrentUserRole();
+        if (currentUserId == null || role == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
+        if (!"ADMIN".equals(role) && !"LAWYER".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅管理员或律师可创建案件");
+        }
+        if ("LAWYER".equals(role) && !currentUserId.equals(cases.getLawyerId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "律师只能为自己创建案件");
+        }
+        if (cases.getClientId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择客户");
+        }
+        Client client = clientMapper.selectById(cases.getClientId());
+        if (client == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "所选客户不存在");
+        }
+        if (cases.getLawyerId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择律师");
+        }
+        User lawyer = userMapper.selectById(cases.getLawyerId());
+        if (lawyer == null || !"LAWYER".equals(lawyer.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "所选律师不存在或无效");
+        }
+
         casesMapper.insert(cases);
         return "success";
     }

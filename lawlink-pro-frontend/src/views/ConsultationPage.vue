@@ -21,7 +21,8 @@
               <el-button type="success" size="small" @click="markAllAsRead" :disabled="!hasUnreadMessages">
                 一键已读
               </el-button>
-              <el-button type="danger" size="small" @click="endConsultation">
+              <el-button type="danger" size="small" @click="endConsultation"
+                         :disabled="currentSession?.status === 'ENDED'">
                 结束咨询
               </el-button>
             </div>
@@ -270,8 +271,9 @@
                 >
                   一键已读
                 </el-button>
-                <el-button v-if="currentSession?.status === 'ONLINE' && (userStore.isAdmin() || userStore.isLawyer())"
-                           type="danger" size="small" @click="endConsultation">
+                <el-button v-if="(userStore.isAdmin() || userStore.isLawyer())"
+                           type="danger" size="small" @click="endConsultation"
+                           :disabled="currentSession?.status === 'ENDED'">
                   结束会话
                 </el-button>
               </div>
@@ -588,6 +590,10 @@ const chatScroll = ref(null)
 
 // 定期刷新未读消息数量
 let unreadInterval = null
+// 律师/管理员端：每 5 秒刷新咨询列表，以便新客户发起的对话实时显示
+let consultationListRefreshInterval = null
+// 选择会话后 3 秒自动标记已读的定时器
+let autoReadTimer = null
 
 // 获取消息的CSS类名
 const getMessageClass = (msg) => {
@@ -836,6 +842,10 @@ const fetchConsultations = async () => {
 
 // 选择会话（管理员/律师用）
 const selectSession = async (session) => {
+  if (autoReadTimer) {
+    clearTimeout(autoReadTimer)
+    autoReadTimer = null
+  }
   currentSession.value = session
   messages.value = []
   await fetchMessages(session.id)
@@ -1165,6 +1175,9 @@ const resendMessage = async (failedMessage) => {
 
 // 结束会话
 const endConsultation = async () => {
+  if (currentSession.value?.status === 'ENDED') {
+    return
+  }
   // 显示确认弹窗
   try {
     await ElMessageBox.confirm(
@@ -1458,9 +1471,26 @@ const connectUnreadWebSocket = () => {
           })
         }
       } else if (eventData.type === 'consultation_ended') {
-        // 咨询已结束
+        // 咨询已结束：更新当前会话状态，使另一方的「结束咨询」按钮立即禁用
         console.log('ConsultationPage收到咨询结束通知:', eventData)
-        ElMessage.warning(`咨询已结束！与 ${eventData.lawyerName || eventData.clientName} 的咨询会话已被结束`)
+        const consultationId = eventData.consultationId
+        if (consultationList.value?.length > 0 && consultationId != null) {
+          const sessionIndex = consultationList.value.findIndex(s => s.id === consultationId)
+          if (sessionIndex !== -1) {
+            consultationList.value[sessionIndex].status = 'ENDED'
+            consultationList.value[sessionIndex].hasActiveUser = false
+            consultationList.value = [...consultationList.value]
+          }
+        }
+        if (currentSession.value?.id === consultationId) {
+          currentSession.value.status = 'ENDED'
+          currentSession.value.hasActiveUser = false
+          if (stompClient?.connected) stompClient.disconnect()
+          messages.value.forEach(msg => {
+            if (msg._timeoutId) clearTimeout(msg._timeoutId)
+          })
+        }
+        ElMessage.warning(`咨询已结束！与 ${eventData.lawyerName || eventData.clientName || '对方'} 的咨询会话已被结束`)
       } else if (eventData.type === 'consultation_created') {
         // 新的咨询创建事件
         console.log('ConsultationPage收到咨询创建通知:', eventData)
@@ -1474,6 +1504,23 @@ const connectUnreadWebSocket = () => {
 
         if (eventData.type === 'consultation_ended') {
           console.log('ConsultationPage管理员收到咨询结束通知:', eventData)
+          const consultationId = eventData.consultationId
+          if (consultationList.value?.length > 0 && consultationId != null) {
+            const sessionIndex = consultationList.value.findIndex(s => s.id === consultationId)
+            if (sessionIndex !== -1) {
+              consultationList.value[sessionIndex].status = 'ENDED'
+              consultationList.value[sessionIndex].hasActiveUser = false
+              consultationList.value = [...consultationList.value]
+            }
+          }
+          if (currentSession.value?.id === consultationId) {
+            currentSession.value.status = 'ENDED'
+            currentSession.value.hasActiveUser = false
+            if (stompClient?.connected) stompClient.disconnect()
+            messages.value.forEach(msg => {
+              if (msg._timeoutId) clearTimeout(msg._timeoutId)
+            })
+          }
           ElMessage.info(`咨询结束通知：${eventData.clientName} 与 ${eventData.lawyerName} 的咨询已结束`)
         } else if (eventData.type === 'consultation_created') {
           console.log('ConsultationPage管理员收到咨询创建通知:', eventData)
@@ -1715,6 +1762,11 @@ onMounted(async () => {
     fetchUnreadCount()  // 获取未读消息数量
     fetchUnreadSessions()  // 获取未读消息会话列表
 
+    // 每 5 秒刷新咨询列表，客户发起新咨询后律师端无需手动刷新即可看到
+    consultationListRefreshInterval = setInterval(() => {
+      fetchConsultations()
+    }, 5000)
+
     // 每30秒刷新一次未读消息数量和会话列表
     unreadInterval = setInterval(() => {
       fetchUnreadCount()
@@ -1754,6 +1806,8 @@ onUnmounted(() => {
   if (stompClient) stompClient.disconnect()
   if (unreadStompClient) unreadStompClient.disconnect()
   if (unreadInterval) clearInterval(unreadInterval)
+  if (consultationListRefreshInterval) clearInterval(consultationListRefreshInterval)
+  if (autoReadTimer) clearTimeout(autoReadTimer)
 })
 </script>
 

@@ -2,9 +2,13 @@ package com.lawlink.pro.controller;
 
 import com.lawlink.pro.entity.ChatMessage;
 import com.lawlink.pro.entity.Consultation;
+import com.lawlink.pro.entity.User;
 import com.lawlink.pro.mapper.ChatMessageMapper;
 import com.lawlink.pro.mapper.ConsultationMapper;
+import com.lawlink.pro.mapper.UserMapper;
 import com.lawlink.pro.config.SecurityConfig;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +30,9 @@ public class ConsultationController {
 
     @Autowired
     private ChatMessageMapper chatMessageMapper;
+
+    @Autowired
+    private UserMapper userMapper;
 
     @Autowired
     private SimpMessagingTemplate messagingTemplate;
@@ -71,47 +78,53 @@ public class ConsultationController {
 
     @PostMapping("/start")
     public Consultation start(@RequestBody Map<String, Object> requestData) {
-        Long lawyerId = Long.valueOf(requestData.get("lawyerId").toString());
-        Long clientUserId = Long.valueOf(requestData.get("clientUserId").toString());
+        Long currentUserId = SecurityConfig.getCurrentUserId();
+        String role = SecurityConfig.getCurrentUserRole();
+        if (currentUserId == null || role == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请先登录");
+        }
+        if (!"CLIENT".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅客户可发起咨询");
+        }
 
-        logger.info("发起咨询 - clientUserId: {}, lawyerId: {}", clientUserId, lawyerId);
+        Object lawyerIdObj = requestData.get("lawyerId");
+        if (lawyerIdObj == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择律师");
+        }
+        Long lawyerId = Long.valueOf(lawyerIdObj.toString());
 
-        // 创建新的咨询会话
+        User lawyer = userMapper.selectById(lawyerId);
+        if (lawyer == null || !"LAWYER".equals(lawyer.getRole())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "所选律师不存在或无效");
+        }
+
+        logger.info("发起咨询 - clientUserId: {}, lawyerId: {}", currentUserId, lawyerId);
+
         Consultation consultation = new Consultation();
         consultation.setLawyerId(lawyerId);
-        consultation.setClientUserId(clientUserId);
+        consultation.setClientUserId(currentUserId);  // 仅使用当前登录用户，不信任请求体
         consultation.setStatus("ONLINE");
         consultation.setStartedAt(java.time.LocalDateTime.now());
 
         try {
             consultationMapper.insert(consultation);
-
-            // 重新查询以获取完整的关联数据
-            Consultation newConsultation = consultationMapper.selectAll().stream()
-                    .filter(c -> c.getId().equals(consultation.getId()))
-                    .findFirst()
-                    .orElse(consultation);
-
-            // 广播新咨询创建事件
+            Consultation newConsultation = consultationMapper.selectById(consultation.getId());
+            if (newConsultation == null) {
+                newConsultation = consultation;
+            }
             broadcastConsultationCreated(newConsultation);
-
             return newConsultation;
         } catch (Exception e) {
             logger.error("发起咨询失败: {}", e.getMessage());
-            throw new RuntimeException("发起咨询失败，请稍后重试");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "发起咨询失败，请稍后重试");
         }
     }
 
     @PostMapping("/end/{id}")
     public String end(@PathVariable Long id) {
-        // 获取咨询信息用于通知
-        Consultation consultation = consultationMapper.selectAll().stream()
-                .filter(c -> c.getId().equals(id))
-                .findFirst()
-                .orElse(null);
-
+        Consultation consultation = consultationMapper.selectById(id);
         if (consultation == null) {
-            throw new RuntimeException("咨询会话不存在");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "咨询会话不存在");
         }
 
         // 更新咨询状态为已结束
@@ -260,12 +273,7 @@ public class ConsultationController {
      */
     private void broadcastMessageReadEvent(Long consultationId, List<Long> readMessageIds) {
         try {
-            // 获取咨询会话信息
-            Consultation consultation = consultationMapper.selectAll().stream()
-                    .filter(c -> c.getId().equals(consultationId))
-                    .findFirst()
-                    .orElse(null);
-
+            Consultation consultation = consultationMapper.selectById(consultationId);
             if (consultation != null) {
                 // 广播消息已读事件到聊天频道
                 Map<String, Object> readEvent = Map.of(
@@ -287,12 +295,7 @@ public class ConsultationController {
      */
     private void broadcastUnreadCountUpdate(Long consultationId) {
         try {
-            // 获取咨询会话信息
-            Consultation consultation = consultationMapper.selectAll().stream()
-                    .filter(c -> c.getId().equals(consultationId))
-                    .findFirst()
-                    .orElse(null);
-
+            Consultation consultation = consultationMapper.selectById(consultationId);
             if (consultation != null) {
                 // 广播给律师
                 if (consultation.getLawyerId() != null) {
